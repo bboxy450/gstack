@@ -33,10 +33,24 @@ _PROJ="$_GH/projects/${SLUG:-unknown}"
   [ -f "$_PROJ/${BRANCH:-unknown}-reviews.jsonl" ] && echo "REVIEWS: $(wc -l < "$_PROJ/${BRANCH:-unknown}-reviews.jsonl" | tr -d ' ') entries"
   if [ -f "$_PROJ/timeline.jsonl" ]; then
     tail -5 "$_PROJ/timeline.jsonl"
-    _LAST=$(grep "\"branch\":\"${_BRANCH}\"" "$_PROJ/timeline.jsonl" 2>/dev/null | grep '"event":"completed"' | tail -1)
-    [ -n "$_LAST" ] && echo "LAST_SESSION: $_LAST"
-    _RECENT_SKILLS=$(grep "\"branch\":\"${_BRANCH}\"" "$_PROJ/timeline.jsonl" 2>/dev/null | grep '"event":"completed"' | tail -3 | grep -o '"skill":"[^"]*"' | sed 's/"skill":"//;s/"//' | tr '\n' ',')
-    [ -n "$_RECENT_SKILLS" ] && echo "RECENT_PATTERN: $_RECENT_SKILLS"
+    if command -v bun >/dev/null 2>&1; then
+      _BUN_CONFIG=/dev/null
+      case "${OSTYPE:-}" in msys*|cygwin*) if command -v cygpath >/dev/null 2>&1; then _BUN_CONFIG=NUL; fi ;; esac
+      GSTACK_RECOVERY_BRANCH="$_BRANCH" bun --no-env-file --config="$_BUN_CONFIG" -e '
+        import { createInterface } from "node:readline";
+        const recent = [];
+        for await (const line of createInterface({ input: process.stdin, crlfDelay: Infinity })) {
+          let row;
+          try { row = JSON.parse(line); } catch { continue; }
+          if (row?.branch !== process.env.GSTACK_RECOVERY_BRANCH || row.event !== "completed") continue;
+          recent.push({ line, skill: row.skill });
+          if (recent.length > 3) recent.shift();
+        }
+        if (recent.length) console.log("LAST_SESSION: " + recent.at(-1).line);
+        const skills = recent.map(({ skill }) => skill).filter(skill => typeof skill === "string" && skill);
+        if (skills.length) console.log("RECENT_PATTERN: " + skills.map(skill => JSON.stringify(skill).slice(1, -1)).join(",") + ",");
+      ' < "$_PROJ/timeline.jsonl"
+    fi
   fi
   _LATEST_CP=$(find "$_PROJ/checkpoints" -name "*.md" -type f 2>/dev/null | xargs -r ls -t 2>/dev/null | head -1)
   [ -n "$_LATEST_CP" ] && echo "LATEST_CHECKPOINT: $_LATEST_CP"

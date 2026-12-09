@@ -13,7 +13,7 @@
  *   - FILE-PATH positions interpolate the slug-canonical $BRANCH (set by the
  *     gstack-slug eval that opens Context Recovery).
  *   - Raw $_BRANCH stays for display (BRANCH: echo) and for timeline.jsonl
- *     content greps — the timeline writer stores the RAW branch, so slugging
+ *     lookups — the timeline writer stores the RAW branch, so slugging
  *     the reader would break that pairing.
  *
  * Reader-side fix folded from community PR #1851 by @harjothkhara.
@@ -124,8 +124,8 @@ describe('branch slug hygiene (#2550, #1851)', () => {
     const probeIdx = out.indexOf('${BRANCH:-unknown}-reviews.jsonl');
     expect(evalIdx).toBeGreaterThan(-1);
     expect(evalIdx).toBeLessThan(probeIdx);
-    // Raw $_BRANCH stays for the timeline.jsonl content greps (writer stores raw).
-    expect(out).toContain('"branch\\":\\"${_BRANCH}');
+    // The timeline reader gets the same raw branch as the timeline writer.
+    expect(out).toContain('GSTACK_RECOVERY_BRANCH="$_BRANCH"');
   });
 
   test('plan content-search BRANCH uses the full gstack-slug canonical pipeline', () => {

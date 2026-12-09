@@ -36,6 +36,35 @@ describe('gstack-context-recovery', () => {
     }
   });
 
+  test('recovers only completed records on the exact branch and accepts valid JSON whitespace', () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'gstack-cr-'));
+    try {
+      const state = path.join(tmp, 'state');
+      const proj = path.join(state, 'projects', 'proj');
+      fs.mkdirSync(proj, { recursive: true });
+      const init = spawnSync('git', ['init', '-q', '-b', 'release.1'], {
+        cwd: tmp, encoding: 'utf-8', timeout: 10_000,
+      });
+      expect(init.status, init.stderr).toBe(0);
+      const latest = '{"branch": "release.1", "event": "completed", "skill": "review"}';
+      fs.writeFileSync(path.join(proj, 'timeline.jsonl'), [
+        '{"branch":"release.1","event":"completed","skill":"qa"}',
+        latest,
+        '{"branch":"release.1","event":"started","skill":"plan"}',
+        '{"branch":"releasex1","event":"completed","skill":"ship"}',
+        '{"branch":"release.1","event":"completed","skill":"truncated"',
+      ].join('\n') + '\n');
+
+      const result = recover(tmp, { HOME: tmp, GSTACK_HOME: state, GSTACK_PROJECT_SLUG: 'proj' });
+      expect(result.status, result.stderr).toBe(0);
+      const lines = result.stdout.split('\n');
+      expect(lines.filter(line => line.startsWith('LAST_SESSION:'))).toEqual([`LAST_SESSION: ${latest}`]);
+      expect(lines.filter(line => line.startsWith('RECENT_PATTERN:'))).toEqual(['RECENT_PATTERN: qa,review,']);
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
   test('lists the newest artifacts and neutralizes instruction markers in passthrough text', () => {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'gstack-cr-'));
     try {
