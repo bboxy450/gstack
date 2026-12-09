@@ -440,7 +440,7 @@ function parseFallbackScenarios(output: string): ScenarioRecord[] {
 function renderReceiptMarkdown(receipt: E2eReceipt): string {
   const summary = summarizeE2eReceipt(receipt, receipt.verdict);
   const sentinel = formatE2eReceiptLine(receipt, receipt.verdict);
-  const rows = receipt.scenarios.map(s => `| ${sanitizeInline(s.id, 120)} | ${sanitizeInline(String(s.status), 16)} | ${s.assertions_passed ?? 0} | ${s.assertions_failed ?? 0} |`).join('\n');
+  const rows = receipt.scenarios.map(s => `| ${sanitizeInline(s.id, 120)} | ${sanitizeInline(String(s.status), 16)} | ${s.assertions_passed ?? 'unknown'} | ${s.assertions_failed ?? 0} |`).join('\n');
   return [
     `# E2E Receipt: ${receipt.suite}`, '', sentinel, '', summary, '',
     '## Scenarios', '', '| Scenario | Status | Passed | Failed |', '|---|---:|---:|---:|',

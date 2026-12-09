@@ -183,6 +183,10 @@ Repos without `.gstack/e2e.json` incur zero overhead. Commit `.gstack/e2e.json` 
 
 **Trust boundary & consistency digest:** `artifact_sha256` is an unkeyed deterministic consistency digest over the receipt's non-volatile fields (including `command.argv`, `command.cwd`, and loopback-validity state, while excluding ephemeral ports, timestamps, `run_id`, and durations) so repeated clean runs produce identical `sha=` values and accidental edits or corruption fail `verify`. Execution authenticity comes from running `bin/gstack-e2e-receipt run` inside CI or a trusted blocking `/gstack-ship` check. The CLI strips common live provider API keys from the child environment by default and verifies that reported twin URLs stay on `http://` loopback, while runner-scoped network controls enforce outbound egress isolation.
 
+A scenario marked `pass` with an explicit `assertions_passed: 0` fails with
+`E2E_SCENARIO_FAILED`. Drivers that cannot count assertions may omit
+`assertions_passed`. The receipt’s Markdown displays an omitted count as `unknown`.
+
 ## Exit codes & troubleshooting
 
 | Exit Code | Meaning |

@@ -184,6 +184,20 @@ describe('lib/e2e-receipt core invariants', () => {
     expect(evaluateE2eVerdict(skipped)).toMatchObject({ status: 'inconclusive', reason: 'E2E_PARTIAL_SKIP', exit_code: 4 });
   });
 
+  test('an explicit zero assertion count fails while an omitted count stays unknown', () => {
+    const makeScenarioReceipt = (assertions_passed?: number) => makeBaseReceipt({
+      scenarios: [{ id: 'checkout-ok', status: 'pass', assertions_passed }],
+    });
+    const zero = makeScenarioReceipt(0);
+    const unknown = makeScenarioReceipt();
+    expect(evaluateE2eVerdict(zero)).toMatchObject({
+      status: 'fail', reason: 'E2E_SCENARIO_FAILED', exit_code: 1,
+    });
+    expect(evaluateE2eVerdict(unknown)).toMatchObject({ status: 'pass', exit_code: 0 });
+    expect(evaluateE2eVerdict(makeScenarioReceipt(1))).toMatchObject({ status: 'pass', exit_code: 0 });
+    expect(zero.artifact_sha256).not.toBe(unknown.artifact_sha256);
+  });
+
   test('contract parity requires evidence_sha256 and classifies fresh, stale, and future timestamps', () => {
     const now = Date.parse('2026-12-01T00:00:00.000Z');
     const sha = 'a1b2c3d4e5f60718293a4b5c6d7e8f90';
@@ -280,7 +294,7 @@ describe('bin/gstack-e2e-receipt CLI end-to-end', () => {
         "const lines = [",
         "  JSON.stringify({ type: 'twin_meta', service: 'stripe', engine: 'custom-http', base_url_env: 'STRIPE_API_BASE', base_url: 'http://127.0.0.1:43210', strict_contract_validation: true, contract_manifest: [{ path: 'tests/contracts/stripe/checkout.json', kind: 'json-schema' }] }),",
         "  JSON.stringify({ type: 'twin_request', service: 'stripe', method: 'POST', route: '/v1/checkout/sessions', status: 200, base_url: 'http://127.0.0.1:43210' }),",
-        "  JSON.stringify({ type: 'scenario', id: 'checkout', status: 'pass', assertions_passed: 2, assertions_failed: 0 }),",
+        "  JSON.stringify({ type: 'scenario', id: 'checkout', status: 'pass', assertions_passed: process.argv[2] === 'unknown-assertions' ? undefined : process.argv[2] === 'zero-assertions' ? 0 : 2, assertions_failed: 0 }),",
         "  JSON.stringify({ type: 'run_meta', no_claim: 'Does not test live Stripe fraud scoring.' }),",
         "];",
         "fs.writeFileSync(path.join(obsDir, 'stripe.ndjson'), lines.join(String.fromCharCode(10)) + String.fromCharCode(10));",
@@ -307,13 +321,24 @@ describe('bin/gstack-e2e-receipt CLI end-to-end', () => {
     expect(summary.status, summary.stderr).toBe(0);
     expect(summary.stdout).toContain('Headless E2E (stripe-e2e)');
 
+    const zero = runCli(['run', '--suite', 'stripe-e2e', '--out', outDir, '--json', '--', process.execPath, ...bunIsolationArgs(), driver, 'zero-assertions'], {
+      cwd: repoDir,
+      env: { GSTACK_STATE_ROOT: stateRoot },
+    });
+    expect(zero.status, zero.stderr).toBe(1);
+    const zeroPayload = JSON.parse(zero.stdout);
+    expect(zeroPayload.verdict).toMatchObject({ status: 'fail', reason: 'E2E_SCENARIO_FAILED' });
+    expect(zeroPayload.verdict.detail).toContain('assertions_passed=0');
+
     // Default state-root storage (no --out) and --repo-tmp git-excluded storage both work on a clean repo.
-    const defaultRun = runCli(['run', '--suite', 'stripe-default', '--json', '--', process.execPath, ...bunIsolationArgs(), driver], {
+    const defaultRun = runCli(['run', '--suite', 'stripe-default', '--json', '--', process.execPath, ...bunIsolationArgs(), driver, 'unknown-assertions'], {
       cwd: repoDir,
       env: { GSTACK_STATE_ROOT: stateRoot },
     });
     expect(defaultRun.status, defaultRun.stderr).toBe(0);
-    expect(JSON.parse(defaultRun.stdout).receipt_path).toContain(stateRoot);
+    const defaultReceipt = JSON.parse(defaultRun.stdout).receipt_path;
+    expect(defaultReceipt).toContain(stateRoot);
+    expect(fs.readFileSync(path.join(path.dirname(defaultReceipt), 'e2e-receipt.md'), 'utf8')).toContain('| checkout | pass | unknown |');
 
     const repoTmpRun = runCli(['run', '--suite', 'stripe-tmp', '--repo-tmp', '--json', '--', process.execPath, ...bunIsolationArgs(), driver], {
       cwd: repoDir,

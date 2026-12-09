@@ -232,7 +232,11 @@ export function computeArtifactSha256(receipt: Omit<E2eReceipt, 'artifact_sha256
     expected_scenarios: [...(receipt.expected_scenarios ?? [])].sort(),
     required_twins: [...(receipt.required_twins ?? [])].sort(),
     scenarios: [...receipt.scenarios]
-      .map(s => ({ id: s.id, status: s.status, assertions_passed: s.assertions_passed ?? 0, assertions_failed: s.assertions_failed ?? 0 }))
+      .map(s => ({
+        id: s.id, status: s.status, assertions_passed: s.assertions_passed ?? 0, assertions_failed: s.assertions_failed ?? 0,
+        // Preserve existing digests for missing and positive counts while binding reported zero.
+        ...(s.assertions_passed === 0 ? { explicit_zero_assertions: true } : {}),
+      }))
       .sort((a, b) => a.id.localeCompare(b.id)),
     twins: [...receipt.twins]
       .map(t => ({
@@ -324,6 +328,7 @@ function checkRuntimeFailures(
     }
     if (s.status === 'fail' || s.status === 'error') return { verdict: fail('E2E_SCENARIO_FAILED', `scenario "${s.id}" ${s.status}${s.detail ? `: ${s.detail}` : ''}`), seenIds };
     if (s.status === 'pass' && (s.assertions_failed ?? 0) > 0) return { verdict: fail('E2E_SCENARIO_FAILED', `contradictory scenario "${s.id}": pass with assertions_failed=${s.assertions_failed}`), seenIds };
+    if (s.status === 'pass' && s.assertions_passed === 0) return { verdict: fail('E2E_SCENARIO_FAILED', `contradictory scenario "${s.id}": pass with assertions_passed=0`), seenIds };
   }
   if (receipt.command.exit_code !== 0 || receipt.command.signal !== null) {
     return { verdict: fail('E2E_SCENARIO_FAILED', `driver exited with code ${receipt.command.exit_code}${receipt.command.signal ? ` (signal ${receipt.command.signal})` : ''}`), seenIds };
